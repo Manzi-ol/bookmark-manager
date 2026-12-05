@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bookmarks | Project #33</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <p class="eyebrow">Project #33</p>
+      <h1>Bookmarks</h1>
+      <p class="lead">Save it now, find it later.</p>
+    </header>
+
+    <form id="form" class="panel">
+      <div class="grid">
+        <label class="field"><span>Title</span><input id="title" required placeholder="Flask docs" /></label>
+        <label class="field"><span>URL</span><input id="url" required placeholder="flask.palletsprojects.com" /></label>
+        <label class="field wide"><span>Tags</span><input id="tags" placeholder="python, flask, docs" /></label>
+      </div>
+      <button class="primary" type="submit">Save bookmark</button>
+    </form>
+
+    <div class="toolbar">
+      <input id="search" placeholder="Search bookmarks..." aria-label="Search bookmarks" />
+      <span id="count" class="muted"></span>
+    </div>
+
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="empty">No bookmarks yet.</p>
+    <p class="credit">Manzi's 100 Projects Roadmap</p>
+  </main>
+
+  <script>
+    const listEl = document.getElementById("list");
+    const emptyEl = document.getElementById("empty");
+    const countEl = document.getElementById("count");
+    const searchEl = document.getElementById("search");
+    const form = document.getElementById("form");
+
+    function bookmarkRow(item) {
+      const li = document.createElement("li");
+
+      const star = document.createElement("button");
+      star.className = item.favorite ? "star active" : "star";
+      star.textContent = item.favorite ? "*" : "+";
+      star.title = "Toggle favourite";
+      star.addEventListener("click", async () => {
+        await fetch("/api/bookmarks/" + item.id, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ favorite: !item.favorite })
+        });
+        load();
+      });
+
+      const body = document.createElement("div");
+      body.className = "body";
+
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.title;
+
+      const url = document.createElement("span");
+      url.className = "url";
+      url.textContent = item.url;
+
+      const tags = document.createElement("div");
+      tags.className = "tags";
+      item.tags.forEach((tag) => {
+        const chip = document.createElement("button");
+        chip.className = "tag";
+        chip.textContent = "#" + tag;
+        chip.addEventListener("click", () => {
+          searchEl.value = tag;
+          load();
+        });
+        tags.appendChild(chip);
+      });
+
+      body.append(link, url, tags);
+
+      const remove = document.createElement("button");
+      remove.className = "remove";
+      remove.textContent = "Delete";
+      remove.addEventListener("click", async () => {
+        if (!confirm("Delete " + item.title + "?")) return;
+        await fetch("/api/bookmarks/" + item.id, { method: "DELETE" });
+        load();
+      });
+
+      li.append(star, body, remove);
+      return li;
+    }
+
+    async function load() {
+      const response = await fetch("/api/bookmarks?q=" + encodeURIComponent(searchEl.value));
+      const items = await response.json();
+      listEl.replaceChildren(...items.map(bookmarkRow));
+      emptyEl.hidden = items.length > 0;
+      countEl.textContent = items.length + " bookmark(s)";
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const payload = {
+        title: document.getElementById("title").value,
+        url: document.getElementById("url").value,
+        tags: document.getElementById("tags").value
+      };
+      const response = await fetch("/api/bookmarks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        return alert(data.error);
+      }
+      form.reset();
+      load();
+    });
+
+    searchEl.addEventListener("input", load);
+    load();
+  </script>
+</body>
+</html>
